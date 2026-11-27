@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lyrics listener</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f1f5f4; color: #17332d; }
+    body { margin: 0; }
+    main { max-width: 38rem; margin: auto; padding: 1.5rem 1rem 3rem; }
+    h1 { font-size: 2rem; margin: 0 0 .4rem; }
+    p { line-height: 1.5; }
+    .intro { color: #47615b; margin: 0 0 1.5rem; }
+    section { background: white; border-radius: 1rem; padding: 1.2rem; margin-bottom: 1rem; box-shadow: 0 2px 12px #16362d12; }
+    h2 { font-size: 1.1rem; margin: 0 0 1rem; }
+    label { display: block; font-weight: 650; margin: 1rem 0 .4rem; }
+    input, select, button { font: inherit; }
+    input[type=file], select, input[type=number] { box-sizing: border-box; width: 100%; padding: .7rem; border: 1px solid #9aada7; border-radius: .5rem; background: white; }
+    input[type=checkbox] { width: 1.2rem; height: 1.2rem; vertical-align: middle; margin-right: .4rem; }
+    .hint { color: #526a63; font-size: .9rem; margin: .5rem 0; }
+    #files { padding-left: 1.3rem; overflow-wrap: anywhere; }
+    .buttons { display: flex; gap: .6rem; flex-wrap: wrap; }
+    button { border: 0; border-radius: .6rem; padding: .8rem 1.2rem; font-weight: 700; cursor: pointer; background: #17684f; color: white; }
+    button.secondary { background: #e4efeb; color: #17332d; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    #status { min-height: 1.5em; margin: 1rem 0 0; overflow-wrap: anywhere; }
+    #error { color: #a02222; font-weight: 600; }
+    #lyrics { margin-bottom: 1rem; padding: 1rem; border-radius: .6rem; background: #f1f5f4; overflow-wrap: anywhere; }
+    #lyrics p { margin: .5rem 0; min-height: 1.5em; }
+    .nearby-line { color: #526a63; }
+    .current-line { font-size: 1.2rem; white-space: pre-line; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Lyrics listener</h1>
+  <p class="intro">Listen, repeat during the pause, and tap Next when you are ready. No reading required.</p>
+
+  <section>
+    <h2>1. Choose your lyrics</h2>
+    <label for="server-files">Lyrics on your server</label>
+    <select id="server-files" multiple size="4" aria-describedby="library-hint"></select>
+    <p id="library-hint" class="hint">Loading server files...</p>
+    <p id="library-error" role="alert"></p>
+    <div class="buttons">
+      <button id="load-server" type="button" disabled>Use selected songs</button>
+      <button id="refresh-library" class="secondary" type="button">Refresh list</button>
+    </div>
+    <label for="file-input">Choose lyric files</label>
+    <input id="file-input" type="file" accept=".txt,text/plain" multiple>
+    <p class="hint">Or choose UTF-8 files from your phone. Files stay on this device and are not uploaded. Either choice replaces the practice list.</p>
+    <ol id="files"></ol>
+  </section>
+
+  <section>
+    <h2>2. Set your pace</h2>
+    <label for="voice">Swedish voice</label>
+    <select id="voice"><option value="">Looking for Swedish voices...</option></select>
+    <p id="voice-hint" class="hint">Voices come from your phone's text-to-speech settings.</p>
+    <button id="preview" class="secondary" type="button" disabled>Preview voice</button>
+    <label for="rate">Speaking speed</label>
+    <select id="rate">
+      <option value="0.7">Slow</option>
+      <option value="0.85">A little slower</option>
+      <option value="1" selected>Normal (recommended for clarity)</option>
+    </select>
+    <p class="hint">Try each Swedish voice at normal speed. Download a high-quality Swedish voice in your phone's speech settings if available; very slow speech can make sounds less clear.</p>
+    <label for="pause">Pause after each phrase (seconds)</label>
+    <input id="pause" type="number" min="1" max="60" step="1" value="5" inputmode="numeric">
+    <label><input id="split-lines" type="checkbox" checked> Split long lines into shorter phrases</label>
+    <label for="chunk-size">Maximum words per phrase</label>
+    <input id="chunk-size" type="number" min="2" max="20" step="1" value="6" inputmode="numeric">
+    <p class="hint">When enabled, long lines split into balanced parts. Otherwise, each whole line repeats until you tap Next.</p>
+    <label><input id="test-blocks" type="checkbox"> Test blocks</label>
+    <label for="block-size">Lines per block</label>
+    <select id="block-size" disabled>
+      <option value="2" selected>2 lines</option>
+      <option value="3">3 lines</option>
+      <option value="4">4 lines</option>
+      <option value="6">6 lines</option>
+      <option value="8">8 lines</option>
+    </select>
+    <p class="hint">Read a block of whole lines once, then wait while you test your memory. Tap Replay block to hear it again or Next block to continue. Phrase splitting and timed repetition are off in this mode.</p>
+  </section>
+
+  <section>
+    <h2>3. Listen and repeat</h2>
+    <label for="start-song">Starting song</label>
+    <select id="start-song" disabled></select>
+    <label for="start-line">Starting line</label>
+    <input id="start-line" type="number" min="1" max="1" step="1" value="1" inputmode="numeric" aria-describedby="start-hint" disabled>
+    <p id="start-hint" class="hint">Load songs to choose a starting line.</p>
+    <p class="hint">Choose where Start begins. Stop playback to change the starting position.</p>
+    <label><input id="show-lyrics" type="checkbox" checked> Show lyric text</label>
+    <label><input id="show-context" type="checkbox" checked> Show previous and next lines</label>
+    <p class="hint">Turn off Show lyric text for audio-only practice. Display settings can change while listening.</p>
+    <div id="lyrics" role="region" aria-label="Lyrics" lang="sv" hidden>
+      <p id="previous-line" class="nearby-line"></p>
+      <p class="current-line"><strong id="current-line"></strong></p>
+      <p id="next-line" class="nearby-line"></p>
+    </div>
+    <div class="buttons">
+      <button id="start" type="button" disabled>Start</button>
+      <button id="next" type="button" disabled>Next phrase</button>
+      <button id="pause-button" class="secondary" type="button" disabled>Pause</button>
+      <button id="stop" class="secondary" type="button" disabled>Stop</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">Choose lyric files to begin.</p>
+    <p id="error" role="alert"></p>
+    <p class="hint">Keep this page open and your phone awake while listening. Next interrupts speech or the pause and moves to the next part, line, or song. Pause/Resume keeps your place. Stop returns to the beginning; stop playback to change settings.</p>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const speechAvailable = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  const synth = speechAvailable ? window.speechSynthesis : null;
+  const voiceSelect = $('voice');
+  let voices = [];
+  let songs = [];
+  let mode = 'stopped';
+  let generation = 0;
+  let timer = null;
+  let fileIndex = 0;
+  let lineIndex = 0;
+  let chunkIndex = 0;
+  let repetition = 0;
+  let options = null;
+  let loading = false;
+  let loadGeneration = 0;
+  let libraryLoading = false;
+  let serverFiles = [];
+  let currentUtterance = null;
+
+  function showError(message) {
+    $('error').textContent = message;
+  }
+
+  function updateStartRange() {
+    const song = songs[Number($('start-song').value)];
+    $('start-line').max = song ? String(song.lines.length) : '1';
+    $('start-hint').textContent = song
+      ? `${song.lines.length} lines. Choose a starting line from 1 to ${song.lines.length}. Blank lines are ignored.`
+      : 'Load songs to choose a starting line.';
+  }
+
+  function selectStartPosition() {
+    const selectedFile = Number($('start-song').value);
+    const song = songs[selectedFile];
+    if (!$('start-song').value || !Number.isInteger(selectedFile) || !song) {
+      showError('Select a loaded song to start from.');
+      return false;
+    }
+    const selectedLine = Number($('start-line').value);
+    if (!$('start-line').value || !Number.isInteger(selectedLine) || selectedLine < 1 || selectedLine > song.lines.length) {
+      showError(`Choose a starting line from 1 to ${song.lines.length}.`);
+      return false;
+    }
+    showError('');
+    fileIndex = selectedFile;
+    lineIndex = selectedLine - 1;
+    chunkIndex = 0;
+    repetition = 0;
+    updateLyrics();
+    return true;
+  }
+
+  function updateLyrics() {
+    const song = songs[fileIndex];
+    const size = mode === 'stopped'
+      ? ($('test-blocks').checked ? Number($('block-size').value) : 1)
+      : options.blockSize;
+    const showLyrics = $('show-lyrics').checked;
+    const lines = song ? song.lines.slice(lineIndex, lineIndex + size) : [];
+    $('lyrics').hidden = !song || !showLyrics;
+    $('show-context').disabled = !showLyrics;
+    $('previous-line').hidden = !$('show-context').checked;
+    $('next-line').hidden = !$('show-context').checked;
+    $('previous-line').textContent = song ? song.lines[lineIndex - 1] || '' : '';
+    $('current-line').textContent = lines.join('\n');
+    $('next-line').textContent = song ? song.lines[lineIndex + size] || '' : '';
+  }
+
+  function updateButtons() {
+    updateLyrics();
+    $('start').disabled = loading || mode === 'playing' || songs.length === 0 || !voiceSelect.value;
+    $('start').textContent = mode === 'paused' ? 'Resume' : mode === 'waiting' ? 'Replay block' : 'Start';
+    $('pause-button').disabled = mode !== 'playing';
+    $('stop').disabled = mode === 'stopped';
+    $('next').disabled = mode === 'stopped';
+    const testBlocks = mode === 'stopped' ? $('test-blocks').checked : options.testBlocks;
+    $('next').textContent = testBlocks ? 'Next block' : 'Next phrase';
+    $('preview').disabled = mode !== 'stopped' || !voiceSelect.value;
+    for (const id of ['voice', 'rate', 'test-blocks']) {
+      $(id).disabled = mode !== 'stopped';
+    }
+    $('pause').disabled = mode !== 'stopped' || testBlocks;
+    $('split-lines').disabled = mode !== 'stopped' || testBlocks;
+    $('chunk-size').disabled = mode !== 'stopped' || testBlocks || !$('split-lines').checked;
+    $('block-size').disabled = mode !== 'stopped' || !testBlocks;
+    for (const id of ['start-song', 'start-line']) {
+      $(id).disabled = loading || !songs.length || mode !== 'stopped';
+    }
+    $('file-input').disabled = loading;
+    $('load-server').disabled = loading || libraryLoading || !$('server-files').selectedOptions.length;
+  }
+
+  function updateVoices() {
+    const previousVoice = voices[Number(voiceSelect.value) - 1];
+    const previous = previousVoice && previousVoice.voiceURI;
+    voices = synth.getVoices().filter(voice => /^sv(?:-|$)/i.test(voice.lang));
+    voiceSelect.replaceChildren();
+    if (!voices.length) {
+      voiceSelect.add(new Option('No Swedish voices found', ''));
+      $('voice-hint').textContent = 'Install or enable a Swedish text-to-speech voice on your phone, then reload this page.';
+    } else {
+      voices.forEach((voice, index) => voiceSelect.add(new Option(`${voice.name} (${voice.lang}, ${voice.localService ? 'on-device' : 'network voice'})`, String(index + 1))));
+      const oldVoice = voices.findIndex(voice => voice.voiceURI === previous);
+      if (oldVoice >= 0) voiceSelect.value = String(oldVoice + 1);
+      $('voice-hint').textContent = 'Preview different voices to find the clearest pronunciation. Network voices may need internet access.';
+    }
+    updateButtons();
+  }
+
+  function stopPlayback() {
+    generation++;
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (synth) synth.cancel();
+    currentUtterance = null;
+  }
+
+  function resetPlayback() {
+    stopPlayback();
+    mode = 'stopped';
+    fileIndex = 0;
+    lineIndex = 0;
+    chunkIndex = 0;
+    repetition = 0;
+    $('start-song').value = songs.length ? '0' : '';
+    $('start-line').value = '1';
+    updateStartRange();
+    updateButtons();
+  }
+
+  function fail(message) {
+    resetPlayback();
+    $('status').textContent = 'Playback stopped.';
+    showError(message);
+  }
+
+  function splitLine(line, maxWords) {
+    const words = line.split(/\s+/);
+    const count = Math.ceil(words.length / maxWords);
+    const parts = [];
+    let offset = 0;
+    for (let part = 0; part < count; part++) {
+      const length = Math.ceil((words.length - offset) / (count - part));
+      parts.push(words.slice(offset, offset + length).join(' '));
+      offset += length;
+    }
+    return parts;
+  }
+
+  function positionLabel() {
+    const song = songs[fileIndex];
+    if (options.testBlocks) {
+      return `${song.name} — lines ${lineIndex + 1}-${Math.min(lineIndex + options.blockSize, song.lines.length)} of ${song.lines.length}`;
+    }
+    const parts = options.chunks[fileIndex][lineIndex];
+    return `${song.name} — line ${lineIndex + 1} of ${song.lines.length}` +
+      (parts.length > 1 ? `, part ${chunkIndex + 1} of ${parts.length}` : '');
+  }
+
+  function playLine() {
+    if (mode !== 'playing') return;
+    const token = generation;
+    $('status').textContent = options.testBlocks
+      ? `${positionLabel()} — listen, then try from memory.`
+      : `${positionLabel()}, repetition ${repetition + 1}. Tap Next when ready.`;
+    const text = options.testBlocks
+      ? songs[fileIndex].lines.slice(lineIndex, lineIndex + options.blockSize).join('\n')
+      : options.chunks[fileIndex][lineIndex][chunkIndex];
+    const utterance = new SpeechSynthesisUtterance(text);
+    currentUtterance = utterance;
+    utterance.lang = options.voice.lang;
+    utterance.voice = options.voice;
+    utterance.rate = options.rate;
+    utterance.onend = () => {
+      if (token !== generation || mode !== 'playing') return;
+      if (options.testBlocks) {
+        mode = 'waiting';
+        $('status').textContent = `${positionLabel()} — your turn from memory. Tap Replay block or Next block when ready.`;
+        updateButtons();
+        return;
+      }
+      $('status').textContent = `${positionLabel()} — your turn. Tap Next when ready.`;
+      timer = setTimeout(() => {
+        timer = null;
+        if (token !== generation || mode !== 'playing') return;
+        repetition++;
+        playLine();
+      }, options.pause * 1000);
+    };
+    utterance.onerror = event => {
+      if (token !== generation || mode !== 'playing') return;
+      fail(`Speech could not be played (${event.error || 'unknown error'}). Check your Swedish voice and phone audio settings.`);
+    };
+    synth.speak(utterance);
+  }
+
+  async function loadSongs(selected) {
+    const token = ++loadGeneration;
+    songs = [];
+    resetPlayback();
+    showError('');
+    $('files').replaceChildren();
+    $('start-song').replaceChildren();
+    updateStartRange();
+    loading = true;
+    updateButtons();
+    $('status').textContent = 'Reading files...';
+    try {
+      const loaded = await Promise.all(selected.map(async file => {
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+        const lines = text.split(/\r\n|\n|\r/).map(line => line.trim()).filter(Boolean);
+        if (!lines.length) throw new Error(`${file.name} contains no text.`);
+        return { name: file.name, lines };
+      }));
+      if (token !== loadGeneration) return;
+      songs = loaded;
+      $('start-song').replaceChildren(...songs.map((song, index) =>
+        new Option(`${song.name} (${song.lines.length} lines)`, String(index))));
+      updateStartRange();
+      songs.forEach(song => {
+        const item = document.createElement('li');
+        item.textContent = `${song.name} (${song.lines.length} lines)`;
+        $('files').append(item);
+      });
+      $('status').textContent = `${songs.length} file${songs.length === 1 ? '' : 's'} ready.`;
+    } catch (error) {
+      if (token !== loadGeneration) return;
+      $('status').textContent = 'Could not load the files.';
+      showError(`Check that all files are readable UTF-8 text files. ${error.message}`);
+    } finally {
+      if (token === loadGeneration) {
+        loading = false;
+        updateButtons();
+      }
+    }
+  }
+
+  $('file-input').addEventListener('change', event => {
+    const selected = Array.from(event.target.files);
+    event.target.value = '';
+    if (selected.length) loadSongs(selected);
+  });
+
+  async function refreshLibrary() {
+    libraryLoading = true;
+    $('refresh-library').disabled = true;
+    $('library-error').textContent = '';
+    updateButtons();
+    try {
+      const response = await fetch('/lyrics/', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`Server returned HTTP ${response.status}.`);
+      const entries = await response.json();
+      if (!Array.isArray(entries) || entries.some(entry =>
+        !entry || typeof entry.name !== 'string' || typeof entry.type !== 'string')) {
+        throw new Error('The server did not return a valid lyrics directory listing.');
+      }
+      serverFiles = entries.filter(entry => entry.type === 'file' && /\.txt$/i.test(entry.name))
+        .map(entry => entry.name).sort((a, b) => a.localeCompare(b, 'sv'));
+      $('server-files').replaceChildren(...serverFiles.map(name => new Option(name, name)));
+      $('library-hint').textContent = serverFiles.length
+        ? 'Select one or more songs, then tap Use selected songs. Files play in the order listed.'
+        : 'No .txt files found. Add UTF-8 files to the server lyrics folder, then refresh.';
+    } catch (error) {
+      serverFiles = [];
+      $('server-files').replaceChildren();
+      $('library-hint').textContent = 'You can still choose files from your phone.';
+      $('library-error').textContent = `Could not list server lyrics. ${error.message}`;
+    } finally {
+      libraryLoading = false;
+      $('refresh-library').disabled = false;
+      updateButtons();
+    }
+  }
+
+  $('server-files').addEventListener('change', updateButtons);
+  $('refresh-library').addEventListener('click', refreshLibrary);
+  $('load-server').addEventListener('click', () => {
+    const selected = Array.from($('server-files').selectedOptions)
+      .map(option => option.value).filter(name => serverFiles.includes(name));
+    if (!selected.length) return;
+    loadSongs(selected.map(name => ({
+      name,
+      async arrayBuffer() {
+        const response = await fetch(`/lyrics/${encodeURIComponent(name)}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`${name}: HTTP ${response.status}.`);
+        return response.arrayBuffer();
+      }
+    })));
+  });
+
+  $('start').addEventListener('click', () => {
+    showError('');
+    if (mode === 'stopped') {
+      const pause = Number($('pause').value);
+      const testBlocks = $('test-blocks').checked;
+      const blockSize = testBlocks ? Number($('block-size').value) : 1;
+      const splitLines = !testBlocks && $('split-lines').checked;
+      const maxWords = Number($('chunk-size').value);
+      const rate = Number($('rate').value);
+      if ((!testBlocks && (!$('pause').value || !Number.isInteger(pause) || pause < 1 || pause > 60)) ||
+          (splitLines && (!$('chunk-size').value || !Number.isInteger(maxWords) || maxWords < 2 || maxWords > 20)) ||
+          ![0.7, 0.85, 1].includes(rate)) {
+        showError('Choose a pause from 1 to 60 seconds, 2 to 20 words per phrase, and an available speaking speed.');
+        return;
+      }
+      if (testBlocks && ![2, 3, 4, 6, 8].includes(blockSize)) {
+        showError('Choose an available number of lines per block.');
+        return;
+      }
+      const voice = voices[Number(voiceSelect.value) - 1];
+      if (!voice) {
+        showError('Select an available Swedish voice.');
+        return;
+      }
+      if (!selectStartPosition()) return;
+      options = { voice, pause, rate, testBlocks, blockSize, chunks: songs.map(song =>
+        song.lines.map(line => splitLines ? splitLine(line, maxWords) : [line])) };
+    }
+    stopPlayback();
+    mode = 'playing';
+    updateButtons();
+    playLine();
+  });
+
+  $('next').addEventListener('click', () => {
+    if (mode === 'stopped') return;
+    stopPlayback();
+    repetition = 0;
+    if (options.testBlocks) {
+      lineIndex += options.blockSize;
+    } else {
+      chunkIndex++;
+      if (chunkIndex >= options.chunks[fileIndex][lineIndex].length) {
+        chunkIndex = 0;
+        lineIndex++;
+      }
+    }
+    if (lineIndex >= songs[fileIndex].lines.length) {
+      chunkIndex = 0;
+      lineIndex = 0;
+      fileIndex++;
+      if (fileIndex >= songs.length) {
+        resetPlayback();
+        $('status').textContent = 'Finished. Tap Start to listen again.';
+        return;
+      }
+    }
+    if (mode === 'waiting') mode = 'playing';
+    if (mode === 'playing') playLine();
+    else $('status').textContent = `${positionLabel()} — paused. Tap Resume to hear it.`;
+    updateButtons();
+  });
+
+  $('preview').addEventListener('click', () => {
+    showError('');
+    stopPlayback();
+    const voice = voices[Number(voiceSelect.value) - 1];
+    if (!voice) {
+      showError('Select an available Swedish voice.');
+      return;
+    }
+    const token = generation;
+    const utterance = new SpeechSynthesisUtterance('Hej! Lyssna och upprepa. Nu tar vi en rad i taget.');
+    currentUtterance = utterance;
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+    utterance.rate = Number($('rate').value);
+    utterance.onerror = event => {
+      if (token === generation) showError(`Voice preview failed (${event.error || 'unknown error'}). Try another voice.`);
+    };
+    synth.speak(utterance);
+  });
+
+  voiceSelect.addEventListener('change', updateButtons);
+  $('split-lines').addEventListener('change', updateButtons);
+  $('test-blocks').addEventListener('change', updateButtons);
+  $('block-size').addEventListener('change', updateButtons);
+  for (const id of ['show-lyrics', 'show-context']) {
+    $(id).addEventListener('change', updateLyrics);
+  }
+  $('start-song').addEventListener('change', () => {
+    $('start-line').value = '1';
+    updateStartRange();
+    selectStartPosition();
+  });
+  $('start-line').addEventListener('change', selectStartPosition);
+
+  $('pause-button').addEventListener('click', () => {
+    stopPlayback();
+    mode = 'paused';
+    $('status').textContent = options.testBlocks
+      ? 'Paused. Resume to hear the current block again.'
+      : 'Paused. Resume to hear the current phrase again.';
+    updateButtons();
+  });
+
+  $('stop').addEventListener('click', () => {
+    resetPlayback();
+    $('status').textContent = 'Stopped. Tap Start to begin again.';
+  });
+
+  if (synth) {
+    synth.addEventListener('voiceschanged', updateVoices);
+    updateVoices();
+  } else {
+    voiceSelect.replaceChildren(new Option('Speech is not supported in this browser', ''));
+    $('voice-hint').textContent = 'Try a browser that supports speech synthesis.';
+    showError('This browser does not support text-to-speech.');
+  }
+  refreshLibrary();
+})();
+</script>
+</body>
+</html>
