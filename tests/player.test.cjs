@@ -150,6 +150,83 @@ test('very long lines stay within the phrase limit without losing words', async 
   assert.deepEqual(parts.flat(), words);
 });
 
+test('Previous retraces split phrases and songs, cancels old speech and pauses, and stops at the beginning', async () => {
+  const app = await setup();
+  await app.upload(file('one.txt', 'one two three four five six seven eight'), file('two.txt', 'last'));
+  await app.fire('start');
+  assert.equal(app.elements.previous.disabled, true);
+  assert.equal(app.elements['current-line-number'].textContent, 'Line 1: ');
+  await app.fire('next');
+  const old = app.current();
+  assert.equal(app.current().text, 'five six seven eight');
+  assert.equal(app.elements['current-line-number'].textContent, 'Line 1: ');
+  await app.fire('previous');
+  assert.equal(app.current().text, 'one two three four');
+  old.onend();
+  old.onerror({ error: 'canceled' });
+  assert.equal(app.timers.size, 0);
+  assert.equal(app.elements.error.textContent, '');
+  await app.fire('next');
+  await app.fire('next');
+  assert.equal(app.current().text, 'last');
+  app.current().onend();
+  await app.fire('previous');
+  assert.equal(app.timers.size, 0);
+  assert.equal(app.current().text, 'five six seven eight');
+  await app.fire('pause-button');
+  const count = app.utterances.length;
+  await app.fire('previous');
+  assert.equal(app.utterances.length, count);
+  assert.equal(app.elements.previous.disabled, true);
+  await app.fire('start');
+  assert.equal(app.current().text, 'one two three four');
+});
+
+test('Previous can go earlier than the selected start, including the last phrase of the preceding song', async () => {
+  const app = await setup();
+  await app.upload(file('one.txt', 'first\none two three four five six seven eight'), file('two.txt', 'third\nfourth'));
+  app.elements['start-song'].value = '1';
+  await app.fire('start-song', 'change');
+  app.elements['start-line'].value = '2';
+  await app.fire('start');
+  assert.equal(app.elements['current-line-number'].textContent, 'Line 2: ');
+  await app.fire('previous');
+  assert.equal(app.current().text, 'third');
+  await app.fire('previous');
+  assert.equal(app.current().text, 'five six seven eight');
+  assert.equal(app.elements['current-line-number'].textContent, 'Line 2: ');
+});
+
+test('Previous block retraces arbitrary starting lines, partial blocks and song boundaries while preserving paused mode', async () => {
+  const app = await setup();
+  await app.upload(file('one.txt', 'first\nsecond\nthird\nfourth\nfifth\nsixth'), file('two.txt', 'seventh'));
+  app.elements['test-blocks'].checked = true;
+  app.elements['block-size'].value = '3';
+  app.elements['start-line'].value = '2';
+  await app.fire('start');
+  assert.equal(app.elements['current-line-number'].textContent, 'Lines 2-4: ');
+  await app.fire('next');
+  assert.equal(app.current().text, 'fifth\nsixth');
+  assert.equal(app.elements['current-line-number'].textContent, 'Lines 5-6: ');
+  await app.fire('next');
+  assert.equal(app.current().text, 'seventh');
+  app.current().onend();
+  await app.fire('previous');
+  assert.equal(app.elements.previous.textContent, 'Previous block');
+  assert.equal(app.current().text, 'fifth\nsixth');
+  app.current().onend();
+  assert.equal(app.elements.start.textContent, 'Replay block');
+  assert.equal(app.timers.size, 0);
+  await app.fire('previous');
+  assert.equal(app.current().text, 'second\nthird\nfourth');
+  await app.fire('pause-button');
+  const count = app.utterances.length;
+  await app.fire('previous');
+  assert.equal(app.utterances.length, count);
+  assert.equal(app.elements['current-line-number'].textContent, 'Lines 1-3: ');
+  assert.equal(app.elements.previous.disabled, true);
+});
+
 test('line splitting can be disabled for full-line repetition and enabled again after stopping', async () => {
   const app = await setup();
   const line = 'one two three four five six seven eight';

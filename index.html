@@ -96,18 +96,19 @@
     <p class="hint">Turn off Show lyric text for audio-only practice. Display settings can change while listening.</p>
     <div id="lyrics" role="region" aria-label="Lyrics" lang="sv" hidden>
       <p id="previous-line" class="nearby-line"></p>
-      <p class="current-line"><strong id="current-line"></strong></p>
+      <p class="current-line"><strong><span id="current-line-number" lang="en"></span><span id="current-line"></span></strong></p>
       <p id="next-line" class="nearby-line"></p>
     </div>
     <div class="buttons">
       <button id="start" type="button" disabled>Start</button>
+      <button id="previous" class="secondary" type="button" disabled>Previous phrase</button>
       <button id="next" type="button" disabled>Next phrase</button>
       <button id="pause-button" class="secondary" type="button" disabled>Pause</button>
       <button id="stop" class="secondary" type="button" disabled>Stop</button>
     </div>
     <p id="status" role="status" aria-live="polite">Choose lyric files to begin.</p>
     <p id="error" role="alert"></p>
-    <p class="hint">Keep this page open and your phone awake while listening. Next interrupts speech or the pause and moves to the next part, line, or song. Pause/Resume keeps your place. Stop returns to the beginning; stop playback to change settings.</p>
+    <p class="hint">Keep this page open and your phone awake while listening. Previous and Next interrupt speech or the pause and move between phrases or blocks, including across songs. While paused, they change position without speaking. Pause/Resume keeps your place. Stop returns to the beginning; stop playback to change settings.</p>
   </section>
 </main>
 <script>
@@ -131,6 +132,7 @@
   let libraryLoading = false;
   let serverFiles = [];
   let currentUtterance = null;
+  let previousPositions = [];
 
   function showError(message) {
     $('error').textContent = message;
@@ -161,6 +163,7 @@
     lineIndex = selectedLine - 1;
     chunkIndex = 0;
     repetition = 0;
+    previousPositions = [];
     updateLyrics();
     return true;
   }
@@ -177,6 +180,9 @@
     $('previous-line').hidden = !$('show-context').checked;
     $('next-line').hidden = !$('show-context').checked;
     $('previous-line').textContent = song ? song.lines[lineIndex - 1] || '' : '';
+    $('current-line-number').textContent = song
+      ? (lines.length > 1 ? `Lines ${lineIndex + 1}-${lineIndex + lines.length}: ` : `Line ${lineIndex + 1}: `)
+      : '';
     $('current-line').textContent = lines.join('\n');
     $('next-line').textContent = song ? song.lines[lineIndex + size] || '' : '';
   }
@@ -188,8 +194,10 @@
     $('pause-button').disabled = mode !== 'playing';
     $('stop').disabled = mode === 'stopped';
     $('next').disabled = mode === 'stopped';
+    $('previous').disabled = mode === 'stopped' || (fileIndex === 0 && lineIndex === 0 && chunkIndex === 0);
     const testBlocks = mode === 'stopped' ? $('test-blocks').checked : options.testBlocks;
     $('next').textContent = testBlocks ? 'Next block' : 'Next phrase';
+    $('previous').textContent = testBlocks ? 'Previous block' : 'Previous phrase';
     $('preview').disabled = mode !== 'stopped' || !voiceSelect.value;
     for (const id of ['voice', 'rate', 'test-blocks']) {
       $(id).disabled = mode !== 'stopped';
@@ -237,6 +245,7 @@
     lineIndex = 0;
     chunkIndex = 0;
     repetition = 0;
+    previousPositions = [];
     $('start-song').value = songs.length ? '0' : '';
     $('start-line').value = '1';
     updateStartRange();
@@ -307,6 +316,13 @@
       fail(`Speech could not be played (${event.error || 'unknown error'}). Check your Swedish voice and phone audio settings.`);
     };
     synth.speak(utterance);
+  }
+
+  function continueAfterNavigation() {
+    if (mode === 'waiting') mode = 'playing';
+    if (mode === 'playing') playLine();
+    else $('status').textContent = `${positionLabel()} — paused. Tap Resume to hear it.`;
+    updateButtons();
   }
 
   async function loadSongs(selected) {
@@ -439,6 +455,7 @@
 
   $('next').addEventListener('click', () => {
     if (mode === 'stopped') return;
+    previousPositions.push({ fileIndex, lineIndex, chunkIndex });
     stopPlayback();
     repetition = 0;
     if (options.testBlocks) {
@@ -460,10 +477,32 @@
         return;
       }
     }
-    if (mode === 'waiting') mode = 'playing';
-    if (mode === 'playing') playLine();
-    else $('status').textContent = `${positionLabel()} — paused. Tap Resume to hear it.`;
-    updateButtons();
+    continueAfterNavigation();
+  });
+
+  $('previous').addEventListener('click', () => {
+    if (mode === 'stopped' || (fileIndex === 0 && lineIndex === 0 && chunkIndex === 0)) return;
+    stopPlayback();
+    repetition = 0;
+    if (previousPositions.length) {
+      ({ fileIndex, lineIndex, chunkIndex } = previousPositions.pop());
+    } else if (options.testBlocks && lineIndex > 0) {
+      lineIndex = Math.max(0, lineIndex - options.blockSize);
+    } else if (!options.testBlocks && chunkIndex > 0) {
+      chunkIndex--;
+    } else {
+      if (lineIndex > 0) lineIndex--;
+      else {
+        fileIndex--;
+        lineIndex = songs[fileIndex].lines.length - 1;
+      }
+      if (options.testBlocks) {
+        lineIndex = Math.floor(lineIndex / options.blockSize) * options.blockSize;
+      } else {
+        chunkIndex = options.chunks[fileIndex][lineIndex].length - 1;
+      }
+    }
+    continueAfterNavigation();
   });
 
   $('preview').addEventListener('click', () => {

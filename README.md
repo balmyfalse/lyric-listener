@@ -52,12 +52,15 @@ existing authenticated proxy/VPN; this app does not provide authentication.
    to that total is valid, so you can manually resume where you left off.
    The current phrase repeats without a repetition limit.
    The display follows the current line, including while paused. Split phrases
-   keep the whole original line visible in bold. Nearby lines stay within the
+   keep the whole original line visible in bold, with its line number. Nearby lines stay within the
    current song; the first has no previous line and the last has no next line.
 4. Tap **Next phrase** when ready. This interrupts speech or the pause, moving
    to the next part, line, or song. After the last phrase, Next finishes.
+   **Previous phrase** goes back to the preceding phrase, including the last
+   phrase of the previous song. It also lets you go earlier than a chosen
+   starting line and is disabled at the beginning of the first song.
 5. **Pause**/**Resume** keeps your place and repeats the current phrase.
-   Next also works while paused, without starting speech.
+   Previous and Next also work while paused, without starting speech.
    **Stop** returns to the beginning and unlocks voice and pace settings.
    It also resets the starting position to the first song and line; choose a
    different starting position before tapping Start to skip ahead.
@@ -75,11 +78,13 @@ then waits indefinitely with no automatic repetition or advance:
 
 - **Replay block** reads the same block again.
 - **Next block** reads the next block once and waits again.
+- **Previous block** returns to the preceding block and reads it once, then
+  waits. It retraces blocks visited with Next, including a shorter final block.
 - **Pause** during speech interrupts the block; **Resume** reads it from the
-  beginning. Next while paused changes blocks without starting speech.
+  beginning. Previous and Next while paused change blocks without starting speech.
 - **Stop** returns to the first block and unlocks the settings.
 
-The current block is displayed in bold with its line breaks, with the preceding
+The current block is displayed in bold with its line-number range and line breaks, with the preceding
 and following lines for context. Blocks never cross song boundaries; the last
 block of a song can have fewer lines. After the final block, Next finishes.
 Blank lines do not count toward block size. Phrase splitting and the timed
